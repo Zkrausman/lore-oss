@@ -20,6 +20,7 @@ Commands:
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
 
+Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.
 `
 
@@ -36,7 +37,16 @@ func TestUsageContract(t *testing.T) {
 		{"extra operand", []string{"validate", "request.json", "result.json", "extra"}, 2},
 		{"long global help", []string{"--help"}, 0},
 		{"short global help", []string{"-h"}, 0},
-		{"subcommand help is usage error", []string{"validate", "--help"}, 2},
+		{"validate long help", []string{"validate", "--help"}, 0},
+		{"validate short help", []string{"validate", "-h"}, 0},
+		{"request long help", []string{"validate-request", "--help"}, 0},
+		{"request short help", []string{"validate-request", "-h"}, 0},
+		{"receipt long help", []string{"receipt", "--help"}, 0},
+		{"receipt short help", []string{"receipt", "-h"}, 0},
+		{"verify long help", []string{"verify-receipt", "--help"}, 0},
+		{"verify short help", []string{"verify-receipt", "-h"}, 0},
+		{"unknown command with help", []string{"unknown", "--help"}, 2},
+		{"help with extra operand", []string{"validate-request", "--help", "extra"}, 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

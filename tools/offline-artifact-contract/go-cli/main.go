@@ -459,6 +459,22 @@ func verifyReceipt(receiptPath, requestPath, resultPath string) error {
 	return nil
 }
 
+// Recognize help only in its explicit one- or two-argument forms.
+// Paths with these literal names may be supplied as ./-h or ./--help.
+func wantsHelp(args []string) bool {
+	isHelp := func(arg string) bool { return arg == "-h" || arg == "--help" }
+	if len(args) == 1 {
+		return isHelp(args[0])
+	}
+	if len(args) == 2 && isHelp(args[1]) {
+		switch args[0] {
+		case "validate-request", "validate", "receipt", "verify-receipt":
+			return true
+		}
+	}
+	return false
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	const usage = "usage: lore-artifact <validate|receipt> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
 	const help = usage + `
@@ -469,8 +485,9 @@ Commands:
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
 
+Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.`
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+	if wantsHelp(args) {
 		if _, err := fmt.Fprintln(stdout, help); err != nil {
 			fmt.Fprintln(stderr, "cannot write help:", err)
 			return 1

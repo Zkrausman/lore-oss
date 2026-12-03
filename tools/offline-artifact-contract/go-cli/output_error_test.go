@@ -22,6 +22,7 @@ func TestStdoutWriteFailure(t *testing.T) {
 		diagnostic string
 	}{
 		{"long help", []string{"--help"}, "cannot write help: injected output failure\n"},
+		{"command help", []string{"validate-request", "--help"}, "cannot write help: injected output failure\n"},
 		{"short help", []string{"-h"}, "cannot write help: injected output failure\n"},
 		{"valid validation", []string{"validate", fixture("request.json"), fixture("result.json")}, "cannot write validation result: injected output failure\n"},
 		{"receipt existing failure control", []string{"receipt", fixture("request.json"), fixture("result.json")}, "cannot write receipt: injected output failure\n"},

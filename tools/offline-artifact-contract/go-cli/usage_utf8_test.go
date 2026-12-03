@@ -1,0 +1,141 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+const expectedUsage = "usage: lore-artifact <validate|receipt> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n"
+
+const expectedHelp = expectedUsage + `
+Commands:
+  validate-request  Check one local request; no result is required.
+  validate          Check the structure and matching ID of a local request/result pair.
+  receipt           Print a JSON structural receipt with input SHA-256 hashes.
+  verify-receipt    Compare a saved valid structural receipt with local inputs.
+
+Structural validation does not verify research or establish acceptance.
+`
+
+func TestUsageContract(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		exit int
+	}{
+		{"missing subcommand", nil, 2},
+		{"unknown subcommand", []string{"unknown", "request.json", "result.json"}, 2},
+		{"missing both operands", []string{"validate"}, 2},
+		{"missing result operand", []string{"receipt", "request.json"}, 2},
+		{"extra operand", []string{"validate", "request.json", "result.json", "extra"}, 2},
+		{"long global help", []string{"--help"}, 0},
+		{"short global help", []string{"-h"}, 0},
+		{"subcommand help is usage error", []string{"validate", "--help"}, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			exit := run(tc.args, &stdout, &stderr)
+			if exit != tc.exit {
+				t.Fatalf("exit=%d want=%d", exit, tc.exit)
+			}
+			if exit == 0 {
+				if stdout.String() != expectedHelp || stderr.Len() != 0 {
+					t.Fatalf("unexpected help streams: stdout=%q stderr=%q", stdout.String(), stderr.String())
+				}
+			} else if stderr.String() != expectedUsage || stdout.Len() != 0 {
+				t.Fatalf("unexpected usage-error streams: stdout=%q stderr=%q", stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
+func TestOrdinaryUTF8(t *testing.T) {
+	cases := []struct {
+		name, request, result, status, diagnostic, disposition string
+		exit                                                   int
+	}{
+		{"literal text", "unicode-request.json", "unicode-result.json", "VALID", "", "pending", 0},
+		{"escaped equivalent", "unicode-request-escaped.json", "unicode-result-escaped.json", "VALID", "", "pending", 0},
+		{"Unicode whitespace summary", "unicode-request.json", "unicode-whitespace-summary.json", "INVALID", "result.summary: expected non-empty string", "pending", 1},
+		{"Unicode supplied invalid disposition", "unicode-request.json", "unicode-invalid-disposition.json", "INVALID", "result.review.disposition: expected one of: accepted, held, pending, rejected", "架空", 1},
+	}
+	var literalRequestHash, literalResultHash string
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			request, result := filepath.Join("testdata", tc.request), filepath.Join("testdata", tc.result)
+			var stdout, stderr bytes.Buffer
+			exit := run([]string{"validate", request, result}, &stdout, &stderr)
+			if exit != tc.exit {
+				t.Fatalf("validator exit=%d want=%d", exit, tc.exit)
+			}
+			if tc.exit == 0 {
+				if stdout.String() != validMessage || stderr.Len() != 0 {
+					t.Fatalf("unexpected validator streams: %q %q", stdout.String(), stderr.String())
+				}
+			} else if stdout.Len() != 0 || stderr.String() != "INVALID: "+tc.diagnostic+"\n" {
+				t.Fatalf("unexpected validator streams: %q %q", stdout.String(), stderr.String())
+			}
+			stdout.Reset()
+			stderr.Reset()
+			exit = run([]string{"receipt", request, result}, &stdout, &stderr)
+			if exit != tc.exit || stderr.Len() != 0 {
+				t.Fatalf("receipt exit=%d stderr=%q", exit, stderr.String())
+			}
+			var record receiptRecord
+			if err := json.Unmarshal(stdout.Bytes(), &record); err != nil {
+				t.Fatal(err)
+			}
+			if record.ContractVersion != "1.0" || record.ReceiptVersion != "1.0" || record.ResearchVerified || record.StructuralValidation != tc.status {
+				t.Fatalf("unexpected receipt: %+v", record)
+			}
+			checkOptional(t, "ID", record.RequestID, nullable("fiction-unicode-001"))
+			checkOptional(t, "diagnostic", record.Diagnostic, nullable(tc.diagnostic))
+			checkOptional(t, "disposition", record.SuppliedReviewDispositionUnverified, nullable(tc.disposition))
+			requestBytes, err := os.ReadFile(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resultBytes, err := os.ReadFile(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkOptional(t, "request digest", record.RequestSHA256, nullable(fmt.Sprintf("%x", sha256.Sum256(requestBytes))))
+			checkOptional(t, "result digest", record.ResultSHA256, nullable(fmt.Sprintf("%x", sha256.Sum256(resultBytes))))
+			if tc.name == "literal text" {
+				literalRequestHash, literalResultHash = *record.RequestSHA256, *record.ResultSHA256
+			}
+			if tc.name == "escaped equivalent" {
+				if *record.RequestSHA256 == literalRequestHash || *record.ResultSHA256 == literalResultHash {
+					t.Fatal("escaped equivalent inputs must retain distinct byte identities")
+				}
+				for _, pair := range [][2]string{{"unicode-request.json", tc.request}, {"unicode-result.json", tc.result}} {
+					var literal, escaped any
+					literalBytes, err := os.ReadFile(filepath.Join("testdata", pair[0]))
+					if err != nil {
+						t.Fatal(err)
+					}
+					escapedBytes, err := os.ReadFile(filepath.Join("testdata", pair[1]))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err = json.Unmarshal(literalBytes, &literal); err != nil {
+						t.Fatal(err)
+					}
+					if err = json.Unmarshal(escapedBytes, &escaped); err != nil {
+						t.Fatal(err)
+					}
+					if !reflect.DeepEqual(literal, escaped) {
+						t.Fatal("escaped fixture differs semantically")
+					}
+				}
+			}
+		})
+	}
+}

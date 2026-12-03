@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-001",
+  "status": "unavailable",
+  "summary": "No fictional account was supplied.",
+  "citations": [],
+  "review": {
+    "disposition": "pending",
+    "note": "Fictional fixture only; no review performed."
+  }
+}

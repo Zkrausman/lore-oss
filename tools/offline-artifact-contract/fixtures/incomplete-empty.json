@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-001",
+  "status": "incomplete",
+  "summary": "The imaginary town's paper bridge is not described further.",
+  "citations": [],
+  "review": {
+    "disposition": "pending",
+    "note": "Fictional fixture only; no review performed."
+  }
+}

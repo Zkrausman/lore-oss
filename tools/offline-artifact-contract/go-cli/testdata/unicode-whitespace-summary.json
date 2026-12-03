@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-unicode-001",
+  "status": "complete",
+  "summary": "  ",
+  "citations": [
+    {
+      "title": "Imaginary Café 星 Gazette",
+      "reference": "fiction:星:lantern"
+    }
+  ],
+  "review": {
+    "disposition": "pending",
+    "note": "Invented practice text only; café, 星, 🏮."
+  }
+}

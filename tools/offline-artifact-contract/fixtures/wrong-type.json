@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-001",
+  "status": "complete",
+  "summary": "In this fictional setting, Pebblemere has a paper bridge.",
+  "citations": {
+    "title": "Imaginary Gazette",
+    "reference": "fiction:1"
+  },
+  "review": {
+    "disposition": "pending",
+    "note": "Fictional fixture only; no review performed."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-unicode-001",
+  "status": "complete",
+  "summary": "In the fictional caf\u00e9, a paper lantern named \u00c9toile (\u661f) hangs over a painted map \ud83c\udfee.",
+  "citations": [
+    {
+      "title": "Imaginary Caf\u00e9 \u661f Gazette",
+      "reference": "fiction:\u661f:lantern"
+    }
+  ],
+  "review": {
+    "disposition": "pending",
+    "note": "Invented practice text only; caf\u00e9, \u661f, \ud83c\udfee."
+  }
+}

@@ -1,0 +1,553 @@
+// Human-invoked, local-only validator and artifact receipt.
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const contractVersion = "1.0"
+
+var identifierPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+func invalid(location, reason string) error {
+	return fmt.Errorf("%s: %s", location, reason)
+}
+
+// Decode with unique object keys without losing JSON type information.
+func decodeValue(decoder *json.Decoder) (any, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch token {
+	case json.Delim('{'):
+		object := make(map[string]any)
+		var duplicate *string
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected object key")
+			}
+			if _, exists := object[key]; exists && duplicate == nil {
+				copy := key
+				duplicate = &copy
+			}
+			value, err := decodeValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+			object[key] = value
+		}
+		end, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+		if end != json.Delim('}') {
+			return nil, fmt.Errorf("expected object end")
+		}
+		if duplicate != nil {
+			return nil, invalid("JSON", fmt.Sprintf("duplicate key %q", *duplicate))
+		}
+		return object, nil
+	case json.Delim('['):
+		array := []any{}
+		for decoder.More() {
+			value, err := decodeValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+			array = append(array, value)
+		}
+		end, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+		if end != json.Delim(']') {
+			return nil, fmt.Errorf("expected array end")
+		}
+		return array, nil
+	default:
+		return token, nil
+	}
+}
+
+// encoding/json replaces isolated UTF-16 surrogate escapes with U+FFFD.
+// Inspect the original, syntactically decoded JSON strings before returning
+// any decoded fields, so invalid scalar text cannot silently change identity.
+func unicodeEscapeAt(data []byte, at int) (uint16, bool) {
+	if at < 0 || at+6 > len(data) || data[at] != '\\' || data[at+1] != 'u' {
+		return 0, false
+	}
+	var decoded [2]byte
+	if _, err := hex.Decode(decoded[:], data[at+2:at+6]); err != nil {
+		return 0, false
+	}
+	return uint16(decoded[0])<<8 | uint16(decoded[1]), true
+}
+
+func rejectUnpairedSurrogateEscapes(data []byte) error {
+	inString := false
+	for i := 0; i < len(data); i++ {
+		if data[i] == '"' {
+			inString = !inString
+			continue
+		}
+		if !inString || data[i] != '\\' {
+			continue
+		}
+		if i+1 >= len(data) {
+			return fmt.Errorf("invalid JSON string escape")
+		}
+		if data[i+1] != 'u' {
+			// Escaped quotes and backslashes are literal text, not delimiters
+			// or the beginning of a Unicode escape.
+			i++
+			continue
+		}
+		code, ok := unicodeEscapeAt(data, i)
+		if !ok {
+			return fmt.Errorf("invalid Unicode escape")
+		}
+		switch {
+		case code >= 0xd800 && code <= 0xdbff:
+			low, ok := unicodeEscapeAt(data, i+6)
+			if !ok || low < 0xdc00 || low > 0xdfff {
+				return fmt.Errorf("unpaired Unicode surrogate escape")
+			}
+			i += 11 // Consume both adjacent six-byte escapes.
+		case code >= 0xdc00 && code <= 0xdfff:
+			return fmt.Errorf("unpaired Unicode surrogate escape")
+		default:
+			i += 5
+		}
+	}
+	return nil
+}
+
+func parseInput(data []byte, label string) (any, error) {
+	if !utf8.Valid(data) {
+		return nil, invalid(label, "cannot read JSON: invalid UTF-8")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	value, err := decodeValue(decoder)
+	if err == nil {
+		_, extraErr := decoder.Token()
+		switch extraErr {
+		case io.EOF:
+		case nil:
+			err = fmt.Errorf("unexpected additional JSON value")
+		default:
+			err = extraErr
+		}
+	}
+	if err == nil {
+		err = rejectUnpairedSurrogateEscapes(data)
+	}
+	if err != nil {
+		// The decoder's syntax error text can include an offending input
+		// character. Return role and byte context without echoing it.
+		switch err {
+		case io.EOF, io.ErrUnexpectedEOF:
+			return nil, invalid(label, fmt.Sprintf("cannot read JSON: unexpected end of JSON at byte offset %d", len(data)))
+		}
+		if _, ok := err.(*json.SyntaxError); ok {
+			return nil, invalid(label, fmt.Sprintf("cannot read JSON: malformed JSON at or after byte offset %d", decoder.InputOffset()))
+		}
+		return nil, invalid(label, "cannot read JSON: "+err.Error())
+	}
+	return value, nil
+}
+
+func loadInput(path, label string) (any, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, invalid(label, "cannot read JSON: "+err.Error())
+	}
+	return parseInput(data, label)
+}
+
+func objectFields(value any, location string, fields ...string) (map[string]any, error) {
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, invalid(location, "expected object")
+	}
+	allowed := make(map[string]bool, len(fields))
+	missing := []string{}
+	extra := []string{}
+	for _, field := range fields {
+		allowed[field] = true
+		if _, exists := object[field]; !exists {
+			missing = append(missing, field)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return nil, invalid(location, "missing required field(s): "+strings.Join(missing, ", "))
+	}
+	for field := range object {
+		if !allowed[field] {
+			extra = append(extra, field)
+		}
+	}
+	if len(extra) > 0 {
+		sort.Strings(extra)
+		return nil, invalid(location, "unknown field(s): "+strings.Join(extra, ", "))
+	}
+	return object, nil
+}
+
+func nonempty(value any, location string) error {
+	text, ok := value.(string)
+	// Python str.strip includes these four C0 separators in addition to Unicode White_Space.
+	if !ok || strings.TrimFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
+	}) == "" {
+		return invalid(location, "expected non-empty string")
+	}
+	return nil
+}
+
+func enumeration(value any, location string, choices ...string) error {
+	text, ok := value.(string)
+	if ok {
+		for _, choice := range choices {
+			if text == choice {
+				return nil
+			}
+		}
+	}
+	return invalid(location, "expected one of: "+strings.Join(choices, ", "))
+}
+
+func validID(value any) bool {
+	text, ok := value.(string)
+	return ok && identifierPattern.MatchString(text)
+}
+
+func common(object map[string]any, location string) error {
+	version, ok := object["schema_version"].(string)
+	if !ok || version != contractVersion {
+		return invalid(location+".schema_version", "expected version '1.0'")
+	}
+	if !validID(object["request_id"]) {
+		return invalid(location+".request_id", "expected 1–64 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit")
+	}
+	return nil
+}
+
+func validateRequest(request any) (map[string]any, error) {
+	req, err := objectFields(request, "request", "schema_version", "request_id", "prompt")
+	if err != nil {
+		return nil, err
+	}
+	if err = common(req, "request"); err != nil {
+		return nil, err
+	}
+	if err = nonempty(req["prompt"], "request.prompt"); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func validate(request, result any) error {
+	req, err := validateRequest(request)
+	if err != nil {
+		return err
+	}
+	res, err := objectFields(result, "result", "schema_version", "request_id", "status",
+		"summary", "citations", "review")
+	if err != nil {
+		return err
+	}
+	if err = common(res, "result"); err != nil {
+		return err
+	}
+	if req["request_id"].(string) != res["request_id"].(string) {
+		return invalid("result.request_id", "does not match request.request_id")
+	}
+	if err = enumeration(res["status"], "result.status", "complete", "incomplete", "unavailable"); err != nil {
+		return err
+	}
+	if err = nonempty(res["summary"], "result.summary"); err != nil {
+		return err
+	}
+	citations, ok := res["citations"].([]any)
+	if !ok {
+		return invalid("result.citations", "expected array")
+	}
+	if res["status"] == "complete" && len(citations) == 0 {
+		return invalid("result.citations", "complete result requires at least one citation")
+	}
+	for index, citation := range citations {
+		label := fmt.Sprintf("result.citations[%d]", index)
+		item, err := objectFields(citation, label, "title", "reference")
+		if err != nil {
+			return err
+		}
+		if err = nonempty(item["title"], label+".title"); err != nil {
+			return err
+		}
+		if err = nonempty(item["reference"], label+".reference"); err != nil {
+			return err
+		}
+	}
+	review, err := objectFields(res["review"], "result.review", "disposition", "note")
+	if err != nil {
+		return err
+	}
+	if err = enumeration(review["disposition"], "result.review.disposition", "accepted", "held", "pending", "rejected"); err != nil {
+		return err
+	}
+	return nonempty(review["note"], "result.review.note")
+}
+
+func validatePair(requestPath, resultPath string) error {
+	request, err := loadInput(requestPath, "request")
+	if err != nil {
+		return err
+	}
+	result, err := loadInput(resultPath, "result")
+	if err != nil {
+		return err
+	}
+	return validate(request, result)
+}
+
+// Fields are explicitly nullable, not omitted. Their order makes output stable.
+type receiptRecord struct {
+	ContractVersion                     string  `json:"contract_version"`
+	Diagnostic                          *string `json:"diagnostic"`
+	ReceiptVersion                      string  `json:"receipt_version"`
+	RequestID                           *string `json:"request_id"`
+	RequestSHA256                       *string `json:"request_sha256"`
+	ResearchVerified                    bool    `json:"research_verified"`
+	ResultSHA256                        *string `json:"result_sha256"`
+	StructuralValidation                string  `json:"structural_validation"`
+	SuppliedReviewDispositionUnverified *string `json:"supplied_review_disposition_unverified"`
+}
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func readReceiptInput(path, label string, slot **string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, invalid(label, "cannot read input: "+err.Error())
+	}
+	hash := digest(data)
+	*slot = &hash
+	return data, nil
+}
+
+// Ordering is intentional: read and hash both, then parse/extract request,
+// parse/extract result, then validate; stop and retain only reached fields.
+func fillReceipt(record *receiptRecord, requestPath, resultPath string) error {
+	requestBytes, err := readReceiptInput(requestPath, "request", &record.RequestSHA256)
+	if err != nil {
+		return err
+	}
+	resultBytes, err := readReceiptInput(resultPath, "result", &record.ResultSHA256)
+	if err != nil {
+		return err
+	}
+	request, err := parseInput(requestBytes, "request")
+	if err != nil {
+		return err
+	}
+	if object, ok := request.(map[string]any); ok && validID(object["request_id"]) {
+		id := object["request_id"].(string)
+		record.RequestID = &id
+	}
+	result, err := parseInput(resultBytes, "result")
+	if err != nil {
+		return err
+	}
+	if object, ok := result.(map[string]any); ok {
+		if review, ok := object["review"].(map[string]any); ok {
+			if disposition, ok := review["disposition"].(string); ok {
+				record.SuppliedReviewDispositionUnverified = &disposition
+			}
+		}
+	}
+	return validate(request, result)
+}
+
+// Describe only field names, never saved or recomputed values. Category order
+// is fixed and key order inside each category is sorted before quoting.
+func receiptMismatchDetail(saved, expected any) string {
+	savedFields, ok := saved.(map[string]any)
+	if !ok {
+		return "expected object"
+	}
+	expectedFields := expected.(map[string]any) // generated receiptRecord object
+	var missing, extra, differing []string
+	for key, want := range expectedFields {
+		got, exists := savedFields[key]
+		if !exists {
+			missing = append(missing, key)
+		} else if !reflect.DeepEqual(got, want) {
+			differing = append(differing, key)
+		}
+	}
+	for key := range savedFields {
+		if _, exists := expectedFields[key]; !exists {
+			extra = append(extra, key)
+		}
+	}
+	var details []string
+	for _, group := range []struct {
+		label  string
+		fields []string
+	}{{"missing fields", missing}, {"extra fields", extra}, {"differing fields", differing}} {
+		if len(group.fields) == 0 {
+			continue
+		}
+		sort.Strings(group.fields)
+		for i, key := range group.fields {
+			group.fields[i] = fmt.Sprintf("%q", key)
+		}
+		details = append(details, group.label+": "+strings.Join(group.fields, ", "))
+	}
+	return strings.Join(details, "; ")
+}
+
+// Compare a saved valid receipt with the structural facts recomputed from
+// the two manually supplied local files. A match does not prove provenance.
+func verifyReceipt(receiptPath, requestPath, resultPath string) error {
+	saved, err := loadInput(receiptPath, "receipt")
+	if err != nil {
+		return err
+	}
+	record := receiptRecord{
+		ContractVersion:      contractVersion,
+		ReceiptVersion:       "1.0",
+		StructuralValidation: "VALID",
+	}
+	if err := fillReceipt(&record, requestPath, resultPath); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	expected, err := parseInput(encoded, "expected receipt")
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(saved, expected) {
+		return invalid("receipt", "receipt does not match local inputs: "+receiptMismatchDetail(saved, expected))
+	}
+	return nil
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	const usage = "usage: lore-artifact <validate|receipt> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
+	const help = usage + `
+
+Commands:
+  validate-request  Check one local request; no result is required.
+  validate          Check the structure and matching ID of a local request/result pair.
+  receipt           Print a JSON structural receipt with input SHA-256 hashes.
+  verify-receipt    Compare a saved valid structural receipt with local inputs.
+
+Structural validation does not verify research or establish acceptance.`
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		if _, err := fmt.Fprintln(stdout, help); err != nil {
+			fmt.Fprintln(stderr, "cannot write help:", err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) > 0 && args[0] == "validate-request" {
+		if len(args) != 2 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		request, err := loadInput(args[1], "request")
+		if err == nil {
+			_, err = validateRequest(request)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, "INVALID: "+err.Error())
+			return 1
+		}
+		if _, err = fmt.Fprintln(stdout, "VALID: structural request only; conforms to schema 1.0; research not verified"); err != nil {
+			fmt.Fprintln(stderr, "cannot write request validation result:", err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) > 0 && args[0] == "verify-receipt" {
+		if len(args) != 4 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		if err := verifyReceipt(args[1], args[2], args[3]); err != nil {
+			fmt.Fprintln(stderr, "INVALID: "+err.Error())
+			return 1
+		}
+		if _, err := fmt.Fprintln(stdout, "MATCH: structural receipt matches local inputs; research not verified"); err != nil {
+			fmt.Fprintln(stderr, "cannot write receipt verification:", err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) != 3 || (args[0] != "validate" && args[0] != "receipt") {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	if args[0] == "validate" {
+		if err := validatePair(args[1], args[2]); err != nil {
+			fmt.Fprintln(stderr, "INVALID: "+err.Error())
+			return 1
+		}
+		if _, err := fmt.Fprintln(stdout, "VALID: request/result pair conforms to schema 1.0"); err != nil {
+			fmt.Fprintln(stderr, "cannot write validation result:", err)
+			return 1
+		}
+		return 0
+	}
+	record := receiptRecord{
+		ContractVersion:      contractVersion,
+		ReceiptVersion:       "1.0",
+		StructuralValidation: "INVALID",
+	}
+	exit := 0
+	if err := fillReceipt(&record, args[1], args[2]); err != nil {
+		message := err.Error()
+		record.Diagnostic = &message
+		exit = 1
+	} else {
+		record.StructuralValidation = "VALID"
+	}
+	encoder := json.NewEncoder(stdout)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(record); err != nil {
+		fmt.Fprintln(stderr, "cannot write receipt:", err)
+		return 1
+	}
+	return exit
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}

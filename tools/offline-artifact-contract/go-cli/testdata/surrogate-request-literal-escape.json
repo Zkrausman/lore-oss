@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-001",
+  "prompt": "Imaginary label contains literal \\uD800, not a Unicode escape."
+}

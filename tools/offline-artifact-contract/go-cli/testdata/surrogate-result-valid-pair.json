@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fiction-001",
+  "status": "complete",
+  "summary": "Imaginary paper lantern \ud83c\udfee shines in the garden.",
+  "citations": [
+    {
+      "title": "Imaginary Pebblemere Gazette",
+      "reference": "fiction:pebblemere:1"
+    }
+  ],
+  "review": {
+    "disposition": "pending",
+    "note": "Fictional fixture only; no review performed."
+  }
+}

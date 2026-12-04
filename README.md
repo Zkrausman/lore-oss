@@ -40,14 +40,16 @@ titles or references, or review note:
 ```text
 VALID: structural summary only; research not verified
 Request ID: fiction-001
+Supplied result status: complete
 Supplied citations: 1
 Supplied review disposition (unverified): pending
 ```
 
 Schema 1.0 does not represent separate sections or claims as structured
-arrays, so the command does not infer or count them. Citation counts are
-supplied entries, not verified sources; the review disposition is supplied
-metadata, not evidence of acceptance. Invalid pairs print the same diagnostic
+arrays, so the command does not infer or count them. Result status is the supplied complete, incomplete or unavailable classification,
+not a verification of completion. Citation counts are supplied entries, not
+verified sources; the review disposition is supplied metadata, not evidence of
+acceptance. Invalid pairs print the same diagnostic
 as `validate` and return status 1 without a summary.
 
 Create and compare a structural receipt:

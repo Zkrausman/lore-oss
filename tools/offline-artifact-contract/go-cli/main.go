@@ -488,7 +488,21 @@ Commands:
 Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.`
 	if wantsHelp(args) {
-		if _, err := fmt.Fprintln(stdout, help); err != nil {
+		text := help
+		if len(args) == 2 {
+			switch args[0] {
+			case "validate-request":
+				text = "usage: lore-artifact validate-request REQUEST.json\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success."
+			case "validate":
+				text = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success."
+			case "receipt":
+				text = "usage: lore-artifact receipt REQUEST.json RESULT.json\n\nPrint a JSON structural receipt with input SHA-256 hashes.\nAn invalid pair produces an INVALID receipt and exits with status 1."
+			case "verify-receipt":
+				text = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1."
+			}
+			text += "\n\nStructural validation does not verify research or establish acceptance."
+		}
+		if _, err := fmt.Fprintln(stdout, text); err != nil {
 			fmt.Fprintln(stderr, "cannot write help:", err)
 			return 1
 		}

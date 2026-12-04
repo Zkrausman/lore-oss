@@ -27,7 +27,7 @@ Run these commands from the Go CLI directory used above:
 
 Successful validation prints `VALID`; it checks the shape of supplied documents,
 not their factual accuracy. Every listed command accepts `-h` or `--help` as
-its sole argument. If a request filename literally matches a help flag,
+its sole argument to display its own usage and details. If a request filename literally matches a help flag,
 supply its explicit path (for example, `./--help`).
 
 Create and compare a structural receipt:

@@ -318,16 +318,24 @@ func validate(request, result any) error {
 	return nonempty(review["note"], "result.review.note")
 }
 
-func validatePair(requestPath, resultPath string) error {
+func loadValidatedPair(requestPath, resultPath string) (map[string]any, error) {
 	request, err := loadInput(requestPath, "request")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	result, err := loadInput(resultPath, "result")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return validate(request, result)
+	if err := validate(request, result); err != nil {
+		return nil, err
+	}
+	return result.(map[string]any), nil
+}
+
+func validatePair(requestPath, resultPath string) error {
+	_, err := loadValidatedPair(requestPath, resultPath)
+	return err
 }
 
 // Fields are explicitly nullable, not omitted. Their order makes output stable.
@@ -468,7 +476,7 @@ func wantsHelp(args []string) bool {
 	}
 	if len(args) == 2 && isHelp(args[1]) {
 		switch args[0] {
-		case "validate-request", "validate", "receipt", "verify-receipt":
+		case "validate-request", "validate", "receipt", "verify-receipt", "summary":
 			return true
 		}
 	}
@@ -476,7 +484,7 @@ func wantsHelp(args []string) bool {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	const usage = "usage: lore-artifact <validate|receipt> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
+	const usage = "usage: lore-artifact <validate|receipt|summary> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
 	const help = usage + `
 
 Commands:
@@ -484,6 +492,7 @@ Commands:
   validate          Check the structure and matching ID of a local request/result pair.
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
+  summary           Display structural metadata from a valid local pair.
 
 Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.`
@@ -497,6 +506,8 @@ Structural validation does not verify research or establish acceptance.`
 				text = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success."
 			case "receipt":
 				text = "usage: lore-artifact receipt REQUEST.json RESULT.json\n\nPrint a JSON structural receipt with input SHA-256 hashes.\nAn invalid pair produces an INVALID receipt and exits with status 1."
+			case "summary":
+				text = "usage: lore-artifact summary REQUEST.json RESULT.json\n\nValidate a local request/result pair and display its ID, citation count and supplied review disposition.\nDoes not display source content or verify supplied claims."
 			case "verify-receipt":
 				text = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1."
 			}
@@ -538,6 +549,23 @@ Structural validation does not verify research or establish acceptance.`
 		}
 		if _, err := fmt.Fprintln(stdout, "MATCH: structural receipt matches local inputs; research not verified"); err != nil {
 			fmt.Fprintln(stderr, "cannot write receipt verification:", err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) > 0 && args[0] == "summary" {
+		if len(args) != 3 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		result, err := loadValidatedPair(args[1], args[2])
+		if err != nil {
+			fmt.Fprintln(stderr, "INVALID: "+err.Error())
+			return 1
+		}
+		review := result["review"].(map[string]any)
+		if _, err := fmt.Fprintf(stdout, "VALID: structural summary only; research not verified\nRequest ID: %s\nSupplied citations: %d\nSupplied review disposition (unverified): %s\n", result["request_id"], len(result["citations"].([]any)), review["disposition"]); err != nil {
+			fmt.Fprintln(stderr, "cannot write structural summary:", err)
 			return 1
 		}
 		return 0

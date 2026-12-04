@@ -30,6 +30,26 @@ not their factual accuracy. Every listed command accepts `-h` or `--help` as
 its sole argument to display its own usage and details. If a request filename literally matches a help flag,
 supply its explicit path (for example, `./--help`).
 
+Inspect a valid pair without displaying the prompt, result prose, citation
+titles or references, or review note:
+
+```sh
+./lore-artifact summary ../fixtures/request.json ../fixtures/result.json
+```
+
+```text
+VALID: structural summary only; research not verified
+Request ID: fiction-001
+Supplied citations: 1
+Supplied review disposition (unverified): pending
+```
+
+Schema 1.0 does not represent separate sections or claims as structured
+arrays, so the command does not infer or count them. Citation counts are
+supplied entries, not verified sources; the review disposition is supplied
+metadata, not evidence of acceptance. Invalid pairs print the same diagnostic
+as `validate` and return status 1 without a summary.
+
 Create and compare a structural receipt:
 
 ```sh

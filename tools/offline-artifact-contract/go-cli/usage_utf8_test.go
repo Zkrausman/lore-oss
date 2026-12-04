@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const expectedUsage = "usage: lore-artifact <validate|receipt> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n"
+const expectedUsage = "usage: lore-artifact <validate|receipt|summary> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n"
 
 const expectedHelp = expectedUsage + `
 Commands:
@@ -19,6 +19,7 @@ Commands:
   validate          Check the structure and matching ID of a local request/result pair.
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
+  summary           Display structural metadata from a valid local pair.
 
 Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.

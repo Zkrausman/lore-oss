@@ -21,3 +21,26 @@ jobs:
         run: |
           go version
           go test -count=1 -v ./...
+      - name: Smoke-test documented CLI examples
+        working-directory: tools/offline-artifact-contract/go-cli
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        run: |
+          go build -trimpath -o lore-artifact .
+          ./lore-artifact --help
+          request_output=$(./lore-artifact validate-request ../fixtures/request.json)
+          test "$request_output" = "VALID: structural request only; conforms to schema 1.0; research not verified"
+          pair_output=$(./lore-artifact validate ../fixtures/request.json ../fixtures/result.json)
+          test "$pair_output" = "VALID: request/result pair conforms to schema 1.0"
+          error_file=$(mktemp)
+          trap 'rm -f "$error_file"' EXIT
+          if output=$(./lore-artifact validate ../fixtures/request.json ../fixtures/id-mismatch.json 2>"$error_file"); then
+            echo "Expected the mismatched pair to fail" >&2
+            exit 1
+          else
+            status=$?
+          fi
+          test "$status" -eq 1
+          test -z "$output"
+          test "$(cat "$error_file")" = "INVALID: result.request_id: does not match request.request_id"

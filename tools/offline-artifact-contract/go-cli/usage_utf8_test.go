@@ -24,29 +24,35 @@ Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.
 `
 
+const expectedRequestHelp = "usage: lore-artifact validate-request REQUEST.json\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success.\n\nStructural validation does not verify research or establish acceptance.\n"
+const expectedPairHelp = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success.\n\nStructural validation does not verify research or establish acceptance.\n"
+const expectedReceiptHelp = "usage: lore-artifact receipt REQUEST.json RESULT.json\n\nPrint a JSON structural receipt with input SHA-256 hashes.\nAn invalid pair produces an INVALID receipt and exits with status 1.\n\nStructural validation does not verify research or establish acceptance.\n"
+const expectedVerifyHelp = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1.\n\nStructural validation does not verify research or establish acceptance.\n"
+
 func TestUsageContract(t *testing.T) {
 	cases := []struct {
 		name string
 		args []string
 		exit int
+		help string
 	}{
-		{"missing subcommand", nil, 2},
-		{"unknown subcommand", []string{"unknown", "request.json", "result.json"}, 2},
-		{"missing both operands", []string{"validate"}, 2},
-		{"missing result operand", []string{"receipt", "request.json"}, 2},
-		{"extra operand", []string{"validate", "request.json", "result.json", "extra"}, 2},
-		{"long global help", []string{"--help"}, 0},
-		{"short global help", []string{"-h"}, 0},
-		{"validate long help", []string{"validate", "--help"}, 0},
-		{"validate short help", []string{"validate", "-h"}, 0},
-		{"request long help", []string{"validate-request", "--help"}, 0},
-		{"request short help", []string{"validate-request", "-h"}, 0},
-		{"receipt long help", []string{"receipt", "--help"}, 0},
-		{"receipt short help", []string{"receipt", "-h"}, 0},
-		{"verify long help", []string{"verify-receipt", "--help"}, 0},
-		{"verify short help", []string{"verify-receipt", "-h"}, 0},
-		{"unknown command with help", []string{"unknown", "--help"}, 2},
-		{"help with extra operand", []string{"validate-request", "--help", "extra"}, 2},
+		{"missing subcommand", nil, 2, ""},
+		{"unknown subcommand", []string{"unknown", "request.json", "result.json"}, 2, ""},
+		{"missing both operands", []string{"validate"}, 2, ""},
+		{"missing result operand", []string{"receipt", "request.json"}, 2, ""},
+		{"extra operand", []string{"validate", "request.json", "result.json", "extra"}, 2, ""},
+		{"long global help", []string{"--help"}, 0, expectedHelp},
+		{"short global help", []string{"-h"}, 0, expectedHelp},
+		{"validate long help", []string{"validate", "--help"}, 0, expectedPairHelp},
+		{"validate short help", []string{"validate", "-h"}, 0, expectedPairHelp},
+		{"request long help", []string{"validate-request", "--help"}, 0, expectedRequestHelp},
+		{"request short help", []string{"validate-request", "-h"}, 0, expectedRequestHelp},
+		{"receipt long help", []string{"receipt", "--help"}, 0, expectedReceiptHelp},
+		{"receipt short help", []string{"receipt", "-h"}, 0, expectedReceiptHelp},
+		{"verify long help", []string{"verify-receipt", "--help"}, 0, expectedVerifyHelp},
+		{"verify short help", []string{"verify-receipt", "-h"}, 0, expectedVerifyHelp},
+		{"unknown command with help", []string{"unknown", "--help"}, 2, ""},
+		{"help with extra operand", []string{"validate-request", "--help", "extra"}, 2, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,7 +62,7 @@ func TestUsageContract(t *testing.T) {
 				t.Fatalf("exit=%d want=%d", exit, tc.exit)
 			}
 			if exit == 0 {
-				if stdout.String() != expectedHelp || stderr.Len() != 0 {
+				if stdout.String() != tc.help || stderr.Len() != 0 {
 					t.Fatalf("unexpected help streams: stdout=%q stderr=%q", stdout.String(), stderr.String())
 				}
 			} else if stderr.String() != expectedUsage || stdout.Len() != 0 {

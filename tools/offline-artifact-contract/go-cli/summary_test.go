@@ -73,7 +73,7 @@ func TestStructuralSummarySuppliedAcceptanceNotVerified(t *testing.T) {
 }
 
 func TestStructuralSummaryUsage(t *testing.T) {
-	const help = "usage: lore-artifact summary REQUEST.json RESULT.json [--distinct-references]\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nAppend --distinct-references to show citation rows and exact distinct reference strings separately.\nDoes not display source content or verify supplied claims.\n\nStructural validation does not verify research or establish acceptance.\n"
+	const help = "usage: lore-artifact summary REQUEST.json RESULT.json [--distinct-references|--json]\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nAppend --distinct-references for separate text counts, or --json for structured metadata with both counts.\nDoes not display source content or verify supplied claims.\n\nStructural validation does not verify research or establish acceptance.\n"
 	for _, tc := range []struct {
 		name     string
 		args     []string
@@ -216,5 +216,75 @@ func TestSummaryDistinctReferenceInvalid(t *testing.T) {
 				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
 		})
+	}
+}
+
+func TestSummaryJSONMetadataOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, fixtureName, status, disposition string
+		rows, distinct                         int
+		repeat                                 bool
+	}{
+		{"complete", "result.json", "complete", "pending", 1, 1, false},
+		{"unique", "complete-multiple.json", "complete", "pending", 2, 2, false},
+		{"repeated accepted unverified", "result.json", "complete", "accepted", 2, 1, true},
+		{"incomplete", "incomplete-empty.json", "incomplete", "pending", 0, 0, false},
+		{"unavailable", "unavailable-empty.json", "unavailable", "pending", 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := fixture(tc.fixtureName)
+			if tc.repeat {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var result map[string]any
+				if err := json.Unmarshal(data, &result); err != nil {
+					t.Fatal(err)
+				}
+				rows := result["citations"].([]any)
+				result["citations"] = append(rows, map[string]any{"title": "Second fictional citation", "reference": rows[0].(map[string]any)["reference"]})
+				result["review"].(map[string]any)["disposition"] = "accepted"
+				data, err = json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				path = filepath.Join(t.TempDir(), "result.json")
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stdout, stderr bytes.Buffer
+			code := run([]string{"summary", fixture("request.json"), path, "--json"}, &stdout, &stderr)
+			want := fmt.Sprintf(`{"contract_version":"1.0","distinct_supplied_reference_strings":%d,"request_id":"fiction-001","research_verified":false,"structural_validation":"VALID","summary_version":"1.0","supplied_citation_rows":%d,"supplied_result_status":%q,"supplied_review_disposition_unverified":%q}`+"\n", tc.distinct, tc.rows, tc.status, tc.disposition)
+			if code != 0 || stdout.String() != want || stderr.Len() != 0 {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
+func TestSummaryJSONControls(t *testing.T) {
+	for _, tc := range []struct {
+		args       []string
+		exit       int
+		diagnostic string
+	}{
+		{[]string{"summary", fixture("request.json"), fixture("id-mismatch.json"), "--json"}, 1, "INVALID: result.request_id: does not match request.request_id\n"},
+		{[]string{"summary", fixture("request.json"), fixture("missing-citations.json"), "--json"}, 1, "INVALID: result.citations: complete result requires at least one citation\n"},
+		{[]string{"summary", fixture("request.json"), fixture("result.json"), "--json", "--distinct-references"}, 2, expectedUsage},
+		{[]string{"summary", fixture("request.json"), fixture("result.json"), "--json", "--json"}, 2, expectedUsage},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := run(tc.args, &stdout, &stderr)
+		if code != tc.exit || stdout.Len() != 0 || stderr.String() != tc.diagnostic {
+			t.Fatalf("args=%v exit=%d stdout=%q stderr=%q", tc.args, code, stdout.String(), stderr.String())
+		}
+	}
+	writer := &failingOutput{}
+	var stderr bytes.Buffer
+	code := run([]string{"summary", fixture("request.json"), fixture("result.json"), "--json"}, writer, &stderr)
+	if code != 1 || writer.writes != 1 || stderr.String() != "cannot write structural summary: injected output failure\n" {
+		t.Fatalf("write failure exit=%d writes=%d stderr=%q", code, writer.writes, stderr.String())
 	}
 }

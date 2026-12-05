@@ -60,6 +60,20 @@ This validates the result's required fields and its ID format but does not
 compare the ID to any request. Use `validate REQUEST.json RESULT.json` for
 the matching-pair check.
 
+For a local standalone structural success record instead of text, append the
+optional `--json` flag to either single-document check:
+
+```sh
+./lore-artifact validate-request ../fixtures/request.json --json
+./lore-artifact validate-result ../fixtures/result.json --json
+```
+
+It returns only `contract_version`, `document_kind` (request or result),
+`structural_validation`, `research_verified: false`, and
+`request_result_pair_checked: false`. No prompt, result content, citation,
+path or ID is included on success. On invalid input, the same existing
+diagnostic is printed to standard error with exit 1, and no JSON is produced.
+
 Inspect a valid pair without displaying the prompt, result prose, citation
 titles or references, or review note:
 

@@ -99,6 +99,30 @@ func TestExecutableSummaryAndReceiptRoundTrip(t *testing.T) {
 		t.Fatalf("changed bytes exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 
+	const pairJSON = `{"check_kind":"request_result_pair","contract_version":"1.0","request_result_pair_checked":true,"research_verified":false,"structural_validation":"VALID"}` + "\n"
+	if code, stdout, stderr := invoke("validate", "request.json", "result.json", "--json"); code != 0 || stdout != pairJSON || stderr != "" {
+		t.Fatalf("pair JSON exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	const matchJSON = `{"check_kind":"local_receipt_comparison","contract_version":"1.0","local_receipt_match":true,"request_result_pair_checked":true,"research_verified":false,"structural_validation":"VALID"}` + "\n"
+	if code, stdout, stderr := invoke("verify-receipt", "saved-receipt.json", "request.json", "result.json", "--json"); code != 0 || stdout != matchJSON || stderr != "" {
+		t.Fatalf("match JSON exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "malformed-receipt.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"validate", "request.json", "absent.json"},
+		{"verify-receipt", "saved-receipt.json", "request.json", "result-byte-change.json"},
+		{"verify-receipt", "malformed-receipt.json", "request.json", "result.json"},
+		{"verify-receipt", "saved-receipt.json", "absent.json", "result.json"},
+	} {
+		before, beforeStdout, beforeStderr := invoke(args...)
+		code, stdout, stderr := invoke(append(args, "--json")...)
+		if before != 1 || beforeStdout != "" || code != 1 || stdout != "" || stderr != beforeStderr {
+			t.Fatalf("invalid %v: exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		}
+	}
+
 	for name, before := range inputs {
 		after, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || !bytes.Equal(before, after) {

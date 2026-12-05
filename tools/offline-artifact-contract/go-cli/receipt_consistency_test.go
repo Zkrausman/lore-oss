@@ -96,3 +96,30 @@ func TestVerifyReceiptUsageAndWriteError(t *testing.T) {
 		t.Fatalf("exit %d stderr %q", code, stderr.String())
 	}
 }
+
+func TestPairCheckJSONControls(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "receipt.json")
+	if err := os.WriteFile(path, []byte(savedValidReceipt), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args       []string
+		diagnostic string
+	}{
+		{[]string{"validate", fixture("request.json"), fixture("result.json"), "--json"}, "cannot write validation result: injected output failure\n"},
+		{[]string{"verify-receipt", path, fixture("request.json"), fixture("result.json"), "--json"}, "cannot write receipt verification: injected output failure\n"},
+	} {
+		writer := &failingOutput{}
+		var stderr bytes.Buffer
+		if code := run(tc.args, writer, &stderr); code != 1 || writer.writes != 1 || stderr.String() != tc.diagnostic {
+			t.Fatalf("write failure exit=%d writes=%d stderr=%q", code, writer.writes, stderr.String())
+		}
+		for _, extra := range [][]string{{"--json"}, {"extra"}} {
+			var stdout, stderr bytes.Buffer
+			args := append(append([]string{}, tc.args...), extra...)
+			if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.String() != expectedUsage {
+				t.Fatalf("arity exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+		}
+	}
+}

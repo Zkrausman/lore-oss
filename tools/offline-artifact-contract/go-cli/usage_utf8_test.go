@@ -28,9 +28,9 @@ Structural validation does not verify research or establish acceptance.
 `
 
 const expectedRequestHelp = "usage: lore-artifact validate-request REQUEST.json [--json]\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success.\nAppend --json for a minimal structural-only, unpaired success record.\n\nStructural validation does not verify research or establish acceptance.\n"
-const expectedPairHelp = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success.\n\nStructural validation does not verify research or establish acceptance.\n"
+const expectedPairHelp = "usage: lore-artifact validate REQUEST.json RESULT.json [--json]\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success.\nAppend --json for a minimal structural-only success record.\n\nStructural validation does not verify research or establish acceptance.\n"
 const expectedReceiptHelp = "usage: lore-artifact receipt REQUEST.json RESULT.json\n\nPrint a JSON structural receipt with input SHA-256 hashes.\nAn invalid pair produces an INVALID receipt and exits with status 1.\n\nStructural validation does not verify research or establish acceptance.\n"
-const expectedVerifyHelp = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1.\n\nStructural validation does not verify research or establish acceptance.\n"
+const expectedVerifyHelp = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json [--json]\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1.\nAppend --json for a minimal local-receipt-match success record.\n\nStructural validation does not verify research or establish acceptance.\n"
 
 func TestUsageContract(t *testing.T) {
 	cases := []struct {

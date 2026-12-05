@@ -585,6 +585,21 @@ func writeStandaloneValidationJSON(stdout io.Writer, kind string) error {
 	})
 }
 
+func writePairCheckJSON(stdout io.Writer, comparedReceipt bool) error {
+	record := map[string]any{
+		"contract_version":            contractVersion,
+		"check_kind":                  "request_result_pair",
+		"structural_validation":       "VALID",
+		"request_result_pair_checked": true,
+		"research_verified":           false,
+	}
+	if comparedReceipt {
+		record["check_kind"] = "local_receipt_comparison"
+		record["local_receipt_match"] = true
+	}
+	return json.NewEncoder(stdout).Encode(record)
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	const usage = "usage: lore-artifact <validate|receipt|summary> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
 	const help = usage + `
@@ -614,13 +629,13 @@ Structural validation does not verify research or establish acceptance.`
 			case "validate-result":
 				text = "usage: lore-artifact validate-result RESULT.json [--json]\n\nCheck one local result against schema 1.0. No request is required.\nDoes not check whether the request ID matches a request.\nAppend --json for a minimal structural-only, unpaired success record."
 			case "validate":
-				text = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success."
+				text = "usage: lore-artifact validate REQUEST.json RESULT.json [--json]\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success.\nAppend --json for a minimal structural-only success record."
 			case "receipt":
 				text = "usage: lore-artifact receipt REQUEST.json RESULT.json\n\nPrint a JSON structural receipt with input SHA-256 hashes.\nAn invalid pair produces an INVALID receipt and exits with status 1."
 			case "summary":
 				text = "usage: lore-artifact summary REQUEST.json RESULT.json [--distinct-references|--json]\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nAppend --distinct-references for separate text counts, or --json for structured metadata with both counts.\nDoes not display source content or verify supplied claims."
 			case "verify-receipt":
-				text = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1."
+				text = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json [--json]\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1.\nAppend --json for a minimal local-receipt-match success record."
 			}
 			text += "\n\nStructural validation does not verify research or establish acceptance."
 		}
@@ -681,7 +696,8 @@ Structural validation does not verify research or establish acceptance.`
 		return 0
 	}
 	if len(args) > 0 && args[0] == "verify-receipt" {
-		if len(args) != 4 {
+		jsonMode := len(args) == 5 && args[4] == "--json"
+		if len(args) != 4 && !jsonMode {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
@@ -689,7 +705,13 @@ Structural validation does not verify research or establish acceptance.`
 			fmt.Fprintln(stderr, "INVALID: "+err.Error())
 			return 1
 		}
-		if _, err := fmt.Fprintln(stdout, "MATCH: structural receipt matches local inputs; research not verified"); err != nil {
+		var err error
+		if jsonMode {
+			err = writePairCheckJSON(stdout, true)
+		} else {
+			_, err = fmt.Fprintln(stdout, "MATCH: structural receipt matches local inputs; research not verified")
+		}
+		if err != nil {
 			fmt.Fprintln(stderr, "cannot write receipt verification:", err)
 			return 1
 		}
@@ -737,7 +759,8 @@ Structural validation does not verify research or establish acceptance.`
 		}
 		return 0
 	}
-	if len(args) != 3 || (args[0] != "validate" && args[0] != "receipt") {
+	validateJSON := len(args) == 4 && args[0] == "validate" && args[3] == "--json"
+	if !validateJSON && (len(args) != 3 || (args[0] != "validate" && args[0] != "receipt")) {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -746,7 +769,13 @@ Structural validation does not verify research or establish acceptance.`
 			fmt.Fprintln(stderr, "INVALID: "+err.Error())
 			return 1
 		}
-		if _, err := fmt.Fprintln(stdout, "VALID: request/result pair conforms to schema 1.0"); err != nil {
+		var err error
+		if validateJSON {
+			err = writePairCheckJSON(stdout, false)
+		} else {
+			_, err = fmt.Fprintln(stdout, "VALID: request/result pair conforms to schema 1.0")
+		}
+		if err != nil {
 			fmt.Fprintln(stderr, "cannot write validation result:", err)
 			return 1
 		}

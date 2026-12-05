@@ -144,6 +144,23 @@ The shell redirection writes the JSON receipt locally. The CLI does not
 modify the supplied documents. The receipt records their exact byte hashes
 and the supplied, unverified review disposition.
 
+For local success metadata rather than text, either pair validation or saved
+receipt comparison also accepts a trailing `--json`:
+
+```sh
+./lore-artifact validate ../fixtures/request.json ../fixtures/result.json --json
+./lore-artifact verify-receipt "$receipt_path" ../fixtures/request.json ../fixtures/result.json --json
+```
+
+Both successful objects include `contract_version`, `check_kind`,
+`structural_validation`, `request_result_pair_checked: true`, and
+`research_verified: false`. Pair validation sets `check_kind` to
+`request_result_pair`; a matching saved receipt sets it to
+`local_receipt_comparison` and adds `local_receipt_match: true`.
+No IDs, hashes, paths, content or diagnostics are included on success. Local
+receipt matching is not proof of provenance or authenticity. Invalid inputs
+retain the usual diagnostic and exit status, without a JSON success record.
+
 Try a mismatched fictional result:
 
 ```sh

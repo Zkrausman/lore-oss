@@ -554,7 +554,7 @@ Structural validation does not verify research or establish acceptance.`
 			case "receipt":
 				text = "usage: lore-artifact receipt REQUEST.json RESULT.json\n\nPrint a JSON structural receipt with input SHA-256 hashes.\nAn invalid pair produces an INVALID receipt and exits with status 1."
 			case "summary":
-				text = "usage: lore-artifact summary REQUEST.json RESULT.json [--distinct-references]\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nAppend --distinct-references to show citation rows and exact distinct reference strings separately.\nDoes not display source content or verify supplied claims."
+				text = "usage: lore-artifact summary REQUEST.json RESULT.json [--distinct-references|--json]\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nAppend --distinct-references for separate text counts, or --json for structured metadata with both counts.\nDoes not display source content or verify supplied claims."
 			case "verify-receipt":
 				text = "usage: lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n\nCompare a saved valid structural receipt with the local request/result pair.\nPrints MATCH if the receipt matches; mismatches exit with status 1."
 			}
@@ -621,7 +621,8 @@ Structural validation does not verify research or establish acceptance.`
 	}
 	if len(args) > 0 && args[0] == "summary" {
 		distinct := len(args) == 4 && args[3] == "--distinct-references"
-		if len(args) != 3 && !distinct {
+		jsonMode := len(args) == 4 && args[3] == "--json"
+		if len(args) != 3 && !distinct && !jsonMode {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
@@ -633,10 +634,24 @@ Structural validation does not verify research or establish acceptance.`
 		review := result["review"].(map[string]any)
 		citations := result["citations"].([]any)
 		citationLines := fmt.Sprintf("Supplied citations: %d\n", len(citations))
-		if distinct {
+		if distinct || jsonMode {
 			references := make(map[string]struct{})
 			for _, citation := range citations {
 				references[citation.(map[string]any)["reference"].(string)] = struct{}{}
+			}
+			if jsonMode {
+				record := map[string]any{
+					"summary_version": "1.0", "contract_version": contractVersion,
+					"structural_validation": "VALID", "research_verified": false,
+					"request_id": result["request_id"], "supplied_result_status": result["status"],
+					"supplied_citation_rows": len(citations), "distinct_supplied_reference_strings": len(references),
+					"supplied_review_disposition_unverified": review["disposition"],
+				}
+				if err := json.NewEncoder(stdout).Encode(record); err != nil {
+					fmt.Fprintln(stderr, "cannot write structural summary:", err)
+					return 1
+				}
+				return 0
 			}
 			citationLines = fmt.Sprintf("Supplied citation rows: %d\nDistinct supplied reference strings: %d\n", len(citations), len(references))
 		}

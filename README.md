@@ -86,6 +86,23 @@ normalizing, dereferencing or treating different strings as different verified
 sources. Neither count establishes citation authenticity, claim support or
 acceptance. The default output and validation rules remain unchanged.
 
+For a local structured summary instead of text, use the mutually exclusive
+`--json` option:
+
+```sh
+./lore-artifact summary ../fixtures/request.json ../fixtures/result.json --json
+```
+
+The JSON object includes `summary_version`, `contract_version`,
+`structural_validation`, `research_verified`, `request_id`,
+`supplied_result_status`, `supplied_citation_rows`,
+`distinct_supplied_reference_strings`, and
+`supplied_review_disposition_unverified`. The two count fields have the same
+meaning as the distinct-reference text mode. A structurally valid summary
+always has `research_verified: false`; it contains no source prose or
+reference strings. Invalid pairs produce the usual diagnostic and no JSON
+summary. The existing receipt command separately records exact input hashes.
+
 Create and compare a structural receipt:
 
 ```sh

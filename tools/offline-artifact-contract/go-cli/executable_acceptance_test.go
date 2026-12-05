@@ -58,6 +58,11 @@ func TestExecutableSummaryAndReceiptRoundTrip(t *testing.T) {
 		t.Fatalf("summary exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 
+	const distinctSummary = "VALID: structural summary only; research not verified\nRequest ID: fiction-001\nSupplied result status: complete\nSupplied citation rows: 1\nDistinct supplied reference strings: 1\nSupplied review disposition (unverified): pending\n"
+	if code, stdout, stderr := invoke("summary", "request.json", "result.json", "--distinct-references"); code != 0 || stdout != distinctSummary || stderr != "" {
+		t.Fatalf("distinct-reference summary exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
 	const jsonSummary = `{"contract_version":"1.0","distinct_supplied_reference_strings":1,"request_id":"fiction-001","research_verified":false,"structural_validation":"VALID","summary_version":"1.0","supplied_citation_rows":1,"supplied_result_status":"complete","supplied_review_disposition_unverified":"pending"}` + "\n"
 	if code, stdout, stderr := invoke("summary", "request.json", "result.json", "--json"); code != 0 || stdout != jsonSummary || stderr != "" {
 		t.Fatalf("JSON summary exit=%d stdout=%q stderr=%q", code, stdout, stderr)

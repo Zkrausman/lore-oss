@@ -13,6 +13,7 @@ go build -trimpath -o lore-artifact .
 ./lore-artifact --help
 ```
 
+Global `--help` lists all supported command forms and optional output modes.
 The included example files are fictional. Structural validation does not establish evidence authenticity or acceptance.
 
 ## Artifact schema reference

@@ -16,6 +16,7 @@ const expectedUsage = "usage: lore-artifact <validate|receipt|summary> REQUEST.j
 const expectedHelp = expectedUsage + `
 Commands:
   validate-request  Check one local request; no result is required.
+  validate-result   Check one local result; no request is required.
   validate          Check the structure and matching ID of a local request/result pair.
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.

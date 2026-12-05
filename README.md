@@ -52,6 +52,19 @@ verified sources; the review disposition is supplied metadata, not evidence of
 acceptance. Invalid pairs print the same diagnostic
 as `validate` and return status 1 without a summary.
 
+For repeated citation references, append the optional flag:
+
+```sh
+./lore-artifact summary ../fixtures/request.json ../fixtures/result.json --distinct-references
+```
+
+This displays `Supplied citation rows: 1` and `Distinct supplied reference
+strings: 1` separately instead of the single default citation count. Distinct
+references are counted by exact decoded string equality, without trimming,
+normalizing, dereferencing or treating different strings as different verified
+sources. Neither count establishes citation authenticity, claim support or
+acceptance. The default output and validation rules remain unchanged.
+
 Create and compare a structural receipt:
 
 ```sh

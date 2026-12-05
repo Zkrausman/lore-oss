@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,7 +73,7 @@ func TestStructuralSummarySuppliedAcceptanceNotVerified(t *testing.T) {
 }
 
 func TestStructuralSummaryUsage(t *testing.T) {
-	const help = "usage: lore-artifact summary REQUEST.json RESULT.json\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nDoes not display source content or verify supplied claims.\n\nStructural validation does not verify research or establish acceptance.\n"
+	const help = "usage: lore-artifact summary REQUEST.json RESULT.json [--distinct-references]\n\nValidate a local request/result pair and display its ID, supplied result status, citation count and supplied review disposition.\nAppend --distinct-references to show citation rows and exact distinct reference strings separately.\nDoes not display source content or verify supplied claims.\n\nStructural validation does not verify research or establish acceptance.\n"
 	for _, tc := range []struct {
 		name     string
 		args     []string
@@ -131,5 +132,89 @@ func TestStructuralSummaryStatusDispositionMatrix(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSummaryDistinctReferenceStrings(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		references []string
+		distinct   int
+	}{
+		{"repeated reference different titles", []string{"fiction:one", "fiction:one", "fiction:two"}, 2},
+		{"unique references", []string{"fiction:one", "fiction:two"}, 2},
+		{"case and whitespace are distinct", []string{"fiction:one", "Fiction:one", "fiction:one "}, 3},
+		{"zero citations", []string{}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile(fixture("result.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result map[string]any
+			if err := json.Unmarshal(data, &result); err != nil {
+				t.Fatal(err)
+			}
+			rows := make([]map[string]string, 0, len(tc.references))
+			for i, ref := range tc.references {
+				rows = append(rows, map[string]string{"title": fmt.Sprintf("Fictional title %d", i), "reference": ref})
+			}
+			result["citations"] = rows
+			status := "complete"
+			if len(rows) == 0 {
+				status = "incomplete"
+				result["status"] = status
+			}
+			data, err = json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "result.json")
+			if err = os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			args := []string{"summary", fixture("request.json"), path}
+			prefix := fmt.Sprintf("VALID: structural summary only; research not verified\nRequest ID: fiction-001\nSupplied result status: %s\n", status)
+			const suffix = "Supplied review disposition (unverified): pending\n"
+			code := run(args, &stdout, &stderr)
+			want := prefix + fmt.Sprintf("Supplied citations: %d\n", len(rows)) + suffix
+			if code != 0 || stdout.String() != want || stderr.Len() != 0 {
+				t.Fatalf("default exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			stdout.Reset()
+			stderr.Reset()
+			code = run(append(args, "--distinct-references"), &stdout, &stderr)
+			want = prefix + fmt.Sprintf("Supplied citation rows: %d\nDistinct supplied reference strings: %d\n", len(rows), tc.distinct) + suffix
+			if code != 0 || stdout.String() != want || stderr.Len() != 0 {
+				t.Fatalf("distinct exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(data, after) {
+				t.Fatalf("input changed: %v", err)
+			}
+		})
+	}
+}
+
+func TestSummaryDistinctReferenceInvalid(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		exit       int
+		diagnostic string
+	}{
+		{"invalid pair", []string{"summary", fixture("request.json"), fixture("id-mismatch.json"), "--distinct-references"}, 1, "INVALID: result.request_id: does not match request.request_id\n"},
+		{"complete without citation", []string{"summary", fixture("request.json"), fixture("missing-citations.json"), "--distinct-references"}, 1, "INVALID: result.citations: complete result requires at least one citation\n"},
+		{"unknown flag", []string{"summary", fixture("request.json"), fixture("result.json"), "--unknown"}, 2, expectedUsage},
+		{"duplicate flag", []string{"summary", fixture("request.json"), fixture("result.json"), "--distinct-references", "--distinct-references"}, 2, expectedUsage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := run(tc.args, &stdout, &stderr)
+			if code != tc.exit || stdout.Len() != 0 || stderr.String() != tc.diagnostic {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+		})
 	}
 }

@@ -108,6 +108,10 @@ func TestExecutableSchemaReferenceAndValidation(t *testing.T) {
 		t.Fatalf("schema JSON exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 
+	if code, stdout, stderr := invoke("validate-request", "--help"); code != 0 || stdout != expectedRequestHelp || stderr != "" {
+		t.Fatalf("request help exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
 	files := []string{"request.json", "result.json", "wrong-version.json", "wrong-type.json", "missing-id.json", "invalid-status.json", "missing-citations.json", "invalid-review.json", "incomplete-empty.json", "unavailable-empty.json"}
 	for _, name := range files {
 		data, err := os.ReadFile(fixture(name))

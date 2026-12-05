@@ -602,7 +602,15 @@ func writePairCheckJSON(stdout io.Writer, comparedReceipt bool) error {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	const usage = "usage: lore-artifact <validate|receipt|summary> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
-	const help = usage + `
+	// Keep the historical usage-error diagnostic unchanged. Explicit help
+	// lists the complete command surface, including optional output modes.
+	const help = `usage: lore-artifact validate-request REQUEST.json [--json]
+       lore-artifact validate-result RESULT.json [--json]
+       lore-artifact validate REQUEST.json RESULT.json [--json]
+       lore-artifact receipt REQUEST.json RESULT.json
+       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json [--json]
+       lore-artifact summary REQUEST.json RESULT.json [--distinct-references|--json]
+       lore-artifact schema [--json]
 
 Commands:
   validate-request  Check one local request; no result is required.

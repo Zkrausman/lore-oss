@@ -90,6 +90,13 @@ func TestExecutableSchemaReferenceAndValidation(t *testing.T) {
 		}
 		return 0, stdout.String(), stderr.String()
 	}
+	// Global help is an actual executable interface; verify the complete
+	// usage syntax without requiring any artifact files.
+	for _, flag := range []string{"--help", "-h"} {
+		if code, stdout, stderr := invoke(flag); code != 0 || stdout != expectedHelp || stderr != "" {
+			t.Fatalf("global help exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+	}
 	// Before copying any inputs, the schema reference must work with only
 	// the executable present.
 	for _, args := range [][]string{{"schema"}, {"schema", "--help"}, {"schema", "-h"}} {

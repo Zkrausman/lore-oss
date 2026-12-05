@@ -13,7 +13,14 @@ import (
 
 const expectedUsage = "usage: lore-artifact <validate|receipt|summary> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json\n"
 
-const expectedHelp = expectedUsage + `
+const expectedHelp = `usage: lore-artifact validate-request REQUEST.json [--json]
+       lore-artifact validate-result RESULT.json [--json]
+       lore-artifact validate REQUEST.json RESULT.json [--json]
+       lore-artifact receipt REQUEST.json RESULT.json
+       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json [--json]
+       lore-artifact summary REQUEST.json RESULT.json [--distinct-references|--json]
+       lore-artifact schema [--json]
+
 Commands:
   validate-request  Check one local request; no result is required.
   validate-result   Check one local result; no request is required.

@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 )
@@ -95,6 +97,10 @@ func TestExecutableSchemaReferenceAndValidation(t *testing.T) {
 			t.Fatalf("schema exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
 	}
+	if code, stdout, stderr := invoke("schema", "--json"); code != 0 || stdout != schemaReferenceJSON+"\n" || stderr != "" {
+		t.Fatalf("schema JSON exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
 	files := []string{"request.json", "result.json", "wrong-version.json", "wrong-type.json", "missing-id.json", "invalid-status.json", "missing-citations.json", "invalid-review.json", "incomplete-empty.json", "unavailable-empty.json"}
 	for _, name := range files {
 		data, err := os.ReadFile(fixture(name))
@@ -128,5 +134,90 @@ func TestExecutableSchemaReferenceAndValidation(t *testing.T) {
 				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+func TestSchemaJSONReferenceFields(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"schema", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+	var actual, expected map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &actual); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{
+		"reference_kind":"structural_field_reference","reference_version":"1.0","contract_version":"1.0",
+		"reference_only":true,"verifies_research":false,"establishes_acceptance":false,
+		"common_rules":{"single_utf8_json_object":true,"unknown_fields_allowed":false,"duplicate_keys_allowed":false,
+			"invalid_unicode_allowed":false,"required_fields_exact":true,"nonblank_text":"not empty or whitespace-only",
+			"request_id_pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$","matching_request_id_required_for_pair":true},
+		"request_fields":{"schema_version":{"type":"string","value":"1.0"},"request_id":{"type":"string","rule":"request_id_pattern"},
+			"prompt":{"type":"string","nonblank":true}},
+		"result_fields":{"schema_version":{"type":"string","value":"1.0"},"request_id":{"type":"string","rule":"request_id_pattern"},
+			"status":{"type":"string","allowed":["complete","incomplete","unavailable"]},"summary":{"type":"string","nonblank":true},
+			"citations":{"type":"array","item_type":"object","item_fields":{"title":{"type":"string","nonblank":true},
+				"reference":{"type":"string","nonblank":true}},"minimum_rows":{"complete":1,"incomplete":0,"unavailable":0},
+				"repeated_references_allowed":true},
+			"review":{"type":"object","fields":{"disposition":{"type":"string","allowed":["accepted","held","pending","rejected"]},
+				"note":{"type":"string","nonblank":true}}}}
+	}`
+	if err := json.Unmarshal([]byte(want), &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("unexpected reference: %s", stdout.String())
+	}
+
+	common := actual["common_rules"].(map[string]any)
+	if common["request_id_pattern"] != identifierPattern.String() || actual["contract_version"] != contractVersion {
+		t.Fatal("reference version or ID pattern differs from validator")
+	}
+	// Exercise every stated enumeration and its citation minimum against
+	// the actual result-only validator using fictional fixture copies.
+	resultFields := actual["result_fields"].(map[string]any)
+	statuses := resultFields["status"].(map[string]any)["allowed"].([]any)
+	reviewFields := resultFields["review"].(map[string]any)["fields"].(map[string]any)
+	dispositions := reviewFields["disposition"].(map[string]any)["allowed"].([]any)
+	minimum := resultFields["citations"].(map[string]any)["minimum_rows"].(map[string]any)
+	data, err := os.ReadFile(fixture("result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range statuses {
+		for _, disposition := range dispositions {
+			var res map[string]any
+			if err := json.Unmarshal(data, &res); err != nil {
+				t.Fatal(err)
+			}
+			res["status"] = state
+			res["review"].(map[string]any)["disposition"] = disposition
+			if minimum[state.(string)] == float64(0) {
+				res["citations"] = []any{}
+			}
+			if err := validateResult(res, nil); err != nil {
+				t.Fatalf("%s/%s: %v", state, disposition, err)
+			}
+			res["citations"] = []any{}
+			err := validateResult(res, nil)
+			if (err != nil) != (minimum[state.(string)] != float64(0)) {
+				t.Fatalf("citation minimum differs for %s: %v", state, err)
+			}
+		}
+	}
+}
+
+func TestSchemaJSONReferenceControls(t *testing.T) {
+	for _, args := range [][]string{{"schema", "--json", "extra"}, {"schema", "--json", "--help"}, {"schema", "--unknown"}} {
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.String() != expectedUsage {
+			t.Fatalf("args=%v exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+	}
+	writer := &failingOutput{}
+	var stderr bytes.Buffer
+	if code := run([]string{"schema", "--json"}, writer, &stderr); code != 1 || writer.writes != 1 || stderr.String() != "cannot write help: injected output failure\n" {
+		t.Fatalf("write error exit=%d writes=%d stderr=%q", code, writer.writes, stderr.String())
 	}
 }

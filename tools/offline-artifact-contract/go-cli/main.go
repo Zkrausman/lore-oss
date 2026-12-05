@@ -508,12 +508,63 @@ Result object:
 All fields are supplied by the artifact author. Structural validation does
 not verify citations, research claims or establish acceptance.`
 
+// Static descriptive reference, not an executable JSON Schema.
+const schemaReferenceJSON = `{
+  "reference_kind": "structural_field_reference",
+  "reference_version": "1.0",
+  "contract_version": "1.0",
+  "reference_only": true,
+  "verifies_research": false,
+  "establishes_acceptance": false,
+  "common_rules": {
+    "single_utf8_json_object": true,
+    "unknown_fields_allowed": false,
+    "duplicate_keys_allowed": false,
+    "invalid_unicode_allowed": false,
+    "required_fields_exact": true,
+    "nonblank_text": "not empty or whitespace-only",
+    "request_id_pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    "matching_request_id_required_for_pair": true
+  },
+  "request_fields": {
+    "schema_version": {"type": "string", "value": "1.0"},
+    "request_id": {"type": "string", "rule": "request_id_pattern"},
+    "prompt": {"type": "string", "nonblank": true}
+  },
+  "result_fields": {
+    "schema_version": {"type": "string", "value": "1.0"},
+    "request_id": {"type": "string", "rule": "request_id_pattern"},
+    "status": {"type": "string", "allowed": ["complete", "incomplete", "unavailable"]},
+    "summary": {"type": "string", "nonblank": true},
+    "citations": {
+      "type": "array",
+      "item_type": "object",
+      "item_fields": {
+        "title": {"type": "string", "nonblank": true},
+        "reference": {"type": "string", "nonblank": true}
+      },
+      "minimum_rows": {"complete": 1, "incomplete": 0, "unavailable": 0},
+      "repeated_references_allowed": true
+    },
+    "review": {
+      "type": "object",
+      "fields": {
+        "disposition": {"type": "string", "allowed": ["accepted", "held", "pending", "rejected"]},
+        "note": {"type": "string", "nonblank": true}
+      }
+    }
+  }
+}`
+
 // Recognize help only in its explicit one- or two-argument forms.
 // Paths with these literal names may be supplied as ./-h or ./--help.
 func wantsHelp(args []string) bool {
 	isHelp := func(arg string) bool { return arg == "-h" || arg == "--help" }
 	if len(args) == 1 {
 		return isHelp(args[0]) || args[0] == "schema"
+	}
+	if len(args) == 2 && args[0] == "schema" && args[1] == "--json" {
+		return true
 	}
 	if len(args) == 2 && isHelp(args[1]) {
 		switch args[0] {
@@ -543,6 +594,9 @@ Structural validation does not verify research or establish acceptance.`
 		text := help
 		if args[0] == "schema" {
 			text = schemaHelp
+			if len(args) == 2 && args[1] == "--json" {
+				text = schemaReferenceJSON
+			}
 		} else if len(args) == 2 {
 			switch args[0] {
 			case "validate-request":

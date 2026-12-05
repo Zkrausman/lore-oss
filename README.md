@@ -22,6 +22,15 @@ build directory for required request/result fields, ID and text constraints,
 allowed status and review values, and citation requirements. This reference
 is local help; it reads no input files or sources.
 
+To export the same static field reference as a descriptive JSON object:
+
+```sh
+./lore-artifact schema --json
+```
+
+This is human reference data, not an executable JSON Schema or a validation
+result. It reads no artifact inputs, and the plain `schema` help is unchanged.
+
 ## Try it with the fictional examples
 
 Run these commands from the Go CLI directory used above:

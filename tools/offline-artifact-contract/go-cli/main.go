@@ -575,6 +575,16 @@ func wantsHelp(args []string) bool {
 	return false
 }
 
+func writeStandaloneValidationJSON(stdout io.Writer, kind string) error {
+	return json.NewEncoder(stdout).Encode(map[string]any{
+		"contract_version":            contractVersion,
+		"document_kind":               kind,
+		"structural_validation":       "VALID",
+		"research_verified":           false,
+		"request_result_pair_checked": false,
+	})
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	const usage = "usage: lore-artifact <validate|receipt|summary> REQUEST.json RESULT.json\n       lore-artifact validate-request REQUEST.json\n       lore-artifact verify-receipt RECEIPT.json REQUEST.json RESULT.json"
 	const help = usage + `
@@ -600,9 +610,9 @@ Structural validation does not verify research or establish acceptance.`
 		} else if len(args) == 2 {
 			switch args[0] {
 			case "validate-request":
-				text = "usage: lore-artifact validate-request REQUEST.json\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success."
+				text = "usage: lore-artifact validate-request REQUEST.json [--json]\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success.\nAppend --json for a minimal structural-only, unpaired success record."
 			case "validate-result":
-				text = "usage: lore-artifact validate-result RESULT.json\n\nCheck one local result against schema 1.0. No request is required.\nDoes not check whether the request ID matches a request."
+				text = "usage: lore-artifact validate-result RESULT.json [--json]\n\nCheck one local result against schema 1.0. No request is required.\nDoes not check whether the request ID matches a request.\nAppend --json for a minimal structural-only, unpaired success record."
 			case "validate":
 				text = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success."
 			case "receipt":
@@ -621,7 +631,8 @@ Structural validation does not verify research or establish acceptance.`
 		return 0
 	}
 	if len(args) > 0 && args[0] == "validate-request" {
-		if len(args) != 2 {
+		jsonMode := len(args) == 3 && args[2] == "--json"
+		if len(args) != 2 && !jsonMode {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
@@ -633,14 +644,20 @@ Structural validation does not verify research or establish acceptance.`
 			fmt.Fprintln(stderr, "INVALID: "+err.Error())
 			return 1
 		}
-		if _, err = fmt.Fprintln(stdout, "VALID: structural request only; conforms to schema 1.0; research not verified"); err != nil {
+		if jsonMode {
+			err = writeStandaloneValidationJSON(stdout, "request")
+		} else {
+			_, err = fmt.Fprintln(stdout, "VALID: structural request only; conforms to schema 1.0; research not verified")
+		}
+		if err != nil {
 			fmt.Fprintln(stderr, "cannot write request validation result:", err)
 			return 1
 		}
 		return 0
 	}
 	if len(args) > 0 && args[0] == "validate-result" {
-		if len(args) != 2 {
+		jsonMode := len(args) == 3 && args[2] == "--json"
+		if len(args) != 2 && !jsonMode {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
@@ -652,7 +669,12 @@ Structural validation does not verify research or establish acceptance.`
 			fmt.Fprintln(stderr, "INVALID: "+err.Error())
 			return 1
 		}
-		if _, err = fmt.Fprintln(stdout, "VALID: structural result only; conforms to schema 1.0; request ID not matched; research not verified"); err != nil {
+		if jsonMode {
+			err = writeStandaloneValidationJSON(stdout, "result")
+		} else {
+			_, err = fmt.Fprintln(stdout, "VALID: structural result only; conforms to schema 1.0; request ID not matched; research not verified")
+		}
+		if err != nil {
 			fmt.Fprintln(stderr, "cannot write result validation result:", err)
 			return 1
 		}

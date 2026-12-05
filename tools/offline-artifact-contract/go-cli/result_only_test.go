@@ -13,7 +13,7 @@ import (
 const resultOnlySuccess = "VALID: structural result only; conforms to schema 1.0; request ID not matched; research not verified\n"
 
 func TestValidateResultControls(t *testing.T) {
-	const help = "usage: lore-artifact validate-result RESULT.json\n\nCheck one local result against schema 1.0. No request is required.\nDoes not check whether the request ID matches a request.\n\nStructural validation does not verify research or establish acceptance.\n"
+	const help = "usage: lore-artifact validate-result RESULT.json [--json]\n\nCheck one local result against schema 1.0. No request is required.\nDoes not check whether the request ID matches a request.\nAppend --json for a minimal structural-only, unpaired success record.\n\nStructural validation does not verify research or establish acceptance.\n"
 	for _, tc := range []struct {
 		args     []string
 		exit     int

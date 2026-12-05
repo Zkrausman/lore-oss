@@ -271,6 +271,13 @@ func validate(request, result any) error {
 	if err != nil {
 		return err
 	}
+	requestID := req["request_id"].(string)
+	return validateResult(result, &requestID)
+}
+
+// A nil expected ID checks the result alone; pairs retain the matching-ID
+// check at its existing position before the remaining result fields.
+func validateResult(result any, expectedID *string) error {
 	res, err := objectFields(result, "result", "schema_version", "request_id", "status",
 		"summary", "citations", "review")
 	if err != nil {
@@ -279,7 +286,7 @@ func validate(request, result any) error {
 	if err = common(res, "result"); err != nil {
 		return err
 	}
-	if req["request_id"].(string) != res["request_id"].(string) {
+	if expectedID != nil && *expectedID != res["request_id"].(string) {
 		return invalid("result.request_id", "does not match request.request_id")
 	}
 	if err = enumeration(res["status"], "result.status", "complete", "incomplete", "unavailable"); err != nil {
@@ -510,7 +517,7 @@ func wantsHelp(args []string) bool {
 	}
 	if len(args) == 2 && isHelp(args[1]) {
 		switch args[0] {
-		case "validate-request", "validate", "receipt", "verify-receipt", "summary", "schema":
+		case "validate-request", "validate-result", "validate", "receipt", "verify-receipt", "summary", "schema":
 			return true
 		}
 	}
@@ -523,6 +530,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 Commands:
   validate-request  Check one local request; no result is required.
+  validate-result   Check one local result; no request is required.
   validate          Check the structure and matching ID of a local request/result pair.
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
@@ -539,6 +547,8 @@ Structural validation does not verify research or establish acceptance.`
 			switch args[0] {
 			case "validate-request":
 				text = "usage: lore-artifact validate-request REQUEST.json\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success."
+			case "validate-result":
+				text = "usage: lore-artifact validate-result RESULT.json\n\nCheck one local result against schema 1.0. No request is required.\nDoes not check whether the request ID matches a request."
 			case "validate":
 				text = "usage: lore-artifact validate REQUEST.json RESULT.json\n\nCheck the structure and matching ID of a local request/result pair.\nPrints a structural validation message on success."
 			case "receipt":
@@ -571,6 +581,25 @@ Structural validation does not verify research or establish acceptance.`
 		}
 		if _, err = fmt.Fprintln(stdout, "VALID: structural request only; conforms to schema 1.0; research not verified"); err != nil {
 			fmt.Fprintln(stderr, "cannot write request validation result:", err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) > 0 && args[0] == "validate-result" {
+		if len(args) != 2 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		result, err := loadInput(args[1], "result")
+		if err == nil {
+			err = validateResult(result, nil)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, "INVALID: "+err.Error())
+			return 1
+		}
+		if _, err = fmt.Fprintln(stdout, "VALID: structural result only; conforms to schema 1.0; request ID not matched; research not verified"); err != nil {
+			fmt.Fprintln(stderr, "cannot write result validation result:", err)
 			return 1
 		}
 		return 0

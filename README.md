@@ -37,6 +37,20 @@ not their factual accuracy. Every listed command accepts `-h` or `--help` as
 its sole argument to display its own usage and details. If a request filename literally matches a help flag,
 supply its explicit path (for example, `./--help`).
 
+Check a result independently when its request is not available:
+
+```sh
+./lore-artifact validate-result ../fixtures/result.json
+```
+
+```text
+VALID: structural result only; conforms to schema 1.0; request ID not matched; research not verified
+```
+
+This validates the result's required fields and its ID format but does not
+compare the ID to any request. Use `validate REQUEST.json RESULT.json` for
+the matching-pair check.
+
 Inspect a valid pair without displaying the prompt, result prose, citation
 titles or references, or review note:
 

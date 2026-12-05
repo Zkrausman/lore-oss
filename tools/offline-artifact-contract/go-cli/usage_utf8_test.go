@@ -20,6 +20,7 @@ Commands:
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
   summary           Display structural metadata from a valid local pair.
+  schema            Display the field-level schema 1.0 reference.
 
 Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.

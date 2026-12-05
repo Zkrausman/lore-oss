@@ -15,6 +15,13 @@ go build -trimpath -o lore-artifact .
 
 The included example files are fictional. Structural validation does not establish evidence authenticity or acceptance.
 
+## Artifact schema reference
+
+Use `./lore-artifact schema` (or `./lore-artifact schema --help`) from the
+build directory for required request/result fields, ID and text constraints,
+allowed status and review values, and citation requirements. This reference
+is local help; it reads no input files or sources.
+
 ## Try it with the fictional examples
 
 Run these commands from the Go CLI directory used above:

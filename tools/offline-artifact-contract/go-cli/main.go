@@ -467,16 +467,50 @@ func verifyReceipt(receiptPath, requestPath, resultPath string) error {
 	return nil
 }
 
+const schemaHelp = `usage: lore-artifact schema
+
+Schema 1.0 — local artifact reference
+
+Both documents must be single UTF-8 JSON objects. Required fields are
+exact; unknown or duplicate object keys and invalid Unicode are rejected.
+Schema version must be the string "1.0". Both request_id values must match
+and contain 1–64 ASCII letters, digits, dots, underscores or hyphens,
+starting with a letter or digit. Text fields marked nonblank cannot be
+empty or whitespace-only.
+
+Request object:
+  schema_version  string "1.0"
+  request_id      string (ID rule above)
+  prompt          nonblank string
+
+Result object:
+  schema_version  string "1.0"
+  request_id      string matching the request
+  status          "complete", "incomplete", or "unavailable"
+  summary         nonblank string
+  citations       array of objects with exactly:
+                    title       nonblank string
+                    reference   nonblank string
+                  complete requires at least one citation;
+                  incomplete and unavailable allow an empty array.
+                  Repeated supplied references are allowed.
+  review          object with exactly:
+                    disposition  "accepted", "held", "pending", or "rejected"
+                    note         nonblank string
+
+All fields are supplied by the artifact author. Structural validation does
+not verify citations, research claims or establish acceptance.`
+
 // Recognize help only in its explicit one- or two-argument forms.
 // Paths with these literal names may be supplied as ./-h or ./--help.
 func wantsHelp(args []string) bool {
 	isHelp := func(arg string) bool { return arg == "-h" || arg == "--help" }
 	if len(args) == 1 {
-		return isHelp(args[0])
+		return isHelp(args[0]) || args[0] == "schema"
 	}
 	if len(args) == 2 && isHelp(args[1]) {
 		switch args[0] {
-		case "validate-request", "validate", "receipt", "verify-receipt", "summary":
+		case "validate-request", "validate", "receipt", "verify-receipt", "summary", "schema":
 			return true
 		}
 	}
@@ -493,12 +527,15 @@ Commands:
   receipt           Print a JSON structural receipt with input SHA-256 hashes.
   verify-receipt    Compare a saved valid structural receipt with local inputs.
   summary           Display structural metadata from a valid local pair.
+  schema            Display the field-level schema 1.0 reference.
 
 Use -h or --help alone or after any listed command.
 Structural validation does not verify research or establish acceptance.`
 	if wantsHelp(args) {
 		text := help
-		if len(args) == 2 {
+		if args[0] == "schema" {
+			text = schemaHelp
+		} else if len(args) == 2 {
 			switch args[0] {
 			case "validate-request":
 				text = "usage: lore-artifact validate-request REQUEST.json\n\nCheck one local request against schema 1.0. No result is required.\nPrints a structural validation message on success."

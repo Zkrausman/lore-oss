@@ -6,7 +6,7 @@
 
 A small, local Go CLI for checking manually supplied request and result JSON, and comparing saved structural receipts. It does not run prompts, fetch sources, or verify factual claims.
 
-> **Status:** Development project. The artifact contract is schema 1.0; no versioned software release was published as of 2026-12-10. [Check Releases](https://github.com/Zkrausman/lore-oss/releases) and [tags](https://github.com/Zkrausman/lore-oss/tags) for current status.
+> **Status:** Development project (artifact contract schema 1.0; no versioned release yet). Public issue and PR review is best effort, with no response-time, long-term support, or release-cadence commitment. See the [maintenance and synchronization policy](https://github.com/Zkrausman/lore-oss/wiki/Development), [releases](https://github.com/Zkrausman/lore-oss/releases), and [tags](https://github.com/Zkrausman/lore-oss/tags).
 
 ## Build and test
 
